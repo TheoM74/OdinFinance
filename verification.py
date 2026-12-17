@@ -19,6 +19,8 @@ from database.db_manager import DBManager
 from database.modeles import DEPENSE, RECETTE
 from database.queries import TresoQueries
 from services.export_excel import exporter_bilan
+from services.import_excel import lire_bilan
+from services.sauvegarde import sauvegarder
 from views.main_window import MainWindow
 from views.theme import CLASSIQUE, CYBERPUNK, GestionnaireTheme
 
@@ -47,6 +49,9 @@ def verifier(app: QApplication) -> int:
                 raise RuntimeError(f"Polices non chargées : {', '.join(sorted(manquantes))}")
             if "QPushButton" not in app.styleSheet():
                 raise RuntimeError("Feuille de style non chargée")
+            from openpyxl.xml import DEFUSEDXML, defusedxml_available
+            if not (DEFUSEDXML and defusedxml_available()):  # lecture XML protégée des bilans importés
+                raise RuntimeError("defusedxml absent de l'exécutable")
 
             chemin_base = os.path.join(dossier, "tresorerie.db")
             queries = TresoQueries(DBManager(chemin_base))
@@ -73,9 +78,12 @@ def verifier(app: QApplication) -> int:
             if len(d.operations) != 3:
                 raise RuntimeError(f"{len(d.operations)} opérations relues au lieu de 3")
             classeur = os.path.join(dossier, "bilan.xlsx")
-            exporter_bilan(classeur, d.nom_association, d.exercice, d.comptes, d.categories, d.operations)
+            exporter_bilan(classeur, d.nom_association, d.exercice, d.comptes, d.categories, d.operations, d.tiers)
             if os.path.getsize(classeur) == 0:
                 raise RuntimeError("Le bilan exporté est vide")
+            if len(lire_bilan(classeur).operations) != 3:
+                raise RuntimeError("Le bilan exporté n'a pas pu être relu")
+            sauvegarder(chemin_base, os.path.join(dossier, "sauvegardes"))
             # Fermeture dans l'ordre, comme à la sortie de l'application
             view.close()
             view.deleteLater()

@@ -1,4 +1,5 @@
 import os
+import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
@@ -7,11 +8,13 @@ from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from controllers.journal_controller import JournalController
+from controllers.commun import remplir_combo
 from controllers.parametres_controller import ParametresController
+from controllers.recap_controller import RecapController
 from controllers.synthese_controller import SyntheseController
-from database.modeles import Categorie, Compte, Operation, Tiers
+from database.modeles import Categorie, Compte, Exercice, Operation, Tiers
 from database.queries import TresoQueries
-from services.bilan import Exercice
+from services import sauvegarde
 from services.export_excel import exporter_bilan
 from views.dialogues import bouton_message, signaler_erreur
 from views.main_window import MainWindow
@@ -20,13 +23,18 @@ from views.theme import CYBERPUNK, GestionnaireTheme, Theme
 
 @dataclass(frozen=True)
 class Donnees:
-    """Instantané de la base, partagé par les trois écrans après chaque modification."""
+    """Instantané de la base, partagé par les écrans après chaque modification."""
     nom_association: str
-    exercice: Exercice
+    exercice: Exercice  # exercice affiché
+    exercices: list[Exercice]
     comptes: list[Compte]
     categories: list[Categorie]
     tiers: list[Tiers]
-    operations: list[Operation]
+    operations: list[Operation]  # toutes les années : les soldes d'ouverture en dépendent
+
+    @property
+    def operations_exercice(self) -> list[Operation]:
+        return [op for op in self.operations if self.exercice.contient(op.date)]
 
 
 class MainController:
@@ -40,8 +48,10 @@ class MainController:
         self.donnees: Donnees | None = None
 
         self.synthese = SyntheseController(self)
+        self.recap = RecapController(self)
         self.journal = JournalController(self)
         self.parametres = ParametresController(self)
+        view.choix_exercice.currentIndexChanged.connect(self._sur_choix_exercice)
 
         view.btn_theme.clicked.connect(themes.basculer)
         view.btn_exporter.clicked.connect(self.exporter_bilan)
@@ -57,38 +67,83 @@ class MainController:
         self._libeller_bouton_theme(themes.theme)
 
     # --- Données ---
-    def exercice(self) -> Exercice:
-        debut, fin = self.queries.get_parametre("exercice_debut"), self.queries.get_parametre("exercice_fin")
-        if debut and fin:
-            return Exercice(date.fromisoformat(debut), date.fromisoformat(fin))
-        return Exercice.par_defaut(date.today())
+    def choisir_exercice(self, exercice: Exercice):
+        self.settings.setValue("exercice", exercice.debut.isoformat())
 
     def recharger(self):
-        """Relit la base et met à jour les trois écrans."""
+        """Relit la base et met à jour les écrans. Les exercices manquants (année écoulée) sont créés au passage."""
+        aujourd_hui = date.today()
+        exercices = self.queries.assurer_exercices(aujourd_hui)
+        choisi = str(self.settings.value("exercice", ""))
+        exercice = (next((e for e in exercices if e.debut.isoformat() == choisi), None)
+                    or next((e for e in exercices if e.contient(aujourd_hui)), exercices[-1]))
         self.donnees = Donnees(
             nom_association=self.queries.get_parametre("nom_association"),
-            exercice=self.exercice(),
+            exercice=exercice,
+            exercices=exercices,
             comptes=self.queries.get_tous_comptes(),
             categories=self.queries.get_toutes_categories(),
             tiers=self.queries.get_tous_tiers(),
             operations=self.queries.get_toutes_operations(),
         )
-        ex = self.donnees.exercice
-        annees = str(ex.debut.year) if ex.debut.year == ex.fin.year else f"{ex.debut.year}-{ex.fin.year}"
-        self.view.label_exercice.setText(f"{self.donnees.nom_association} · exercice {annees}")
-        self.view.label_exercice.setToolTip(f"Exercice du {ex.debut:%d/%m/%Y} au {ex.fin:%d/%m/%Y} (modifiable dans Paramètres)")
+        combo = self.view.choix_exercice
+        remplir_combo(combo, [(e.libelle, e.debut.isoformat()) for e in reversed(exercices)])
+        combo.blockSignals(True)
+        combo.setCurrentIndex(combo.findData(exercice.debut.isoformat()))
+        combo.blockSignals(False)
+        combo.setToolTip(f"Exercice du {exercice.debut:%d/%m/%Y} au {exercice.fin:%d/%m/%Y} (dates modifiables dans Paramètres)")
+        self.view.setWindowTitle(f"OdinFinance · {self.donnees.nom_association} · exercice {exercice.libelle}")
         self._afficher()
 
+    def _sur_choix_exercice(self):
+        debut = self.view.choix_exercice.currentData()
+        if debut:
+            self.settings.setValue("exercice", debut)
+            self.recharger()
+            self.message(f"Exercice {self.donnees.exercice.libelle} affiché.")
+
     def _afficher(self):
-        for ecran in (self.synthese, self.journal, self.parametres):
+        for ecran in (self.synthese, self.recap, self.journal, self.parametres):
             ecran.rafraichir(self.donnees)
+
+    # --- Sauvegarde ---
+    def dossier_sauvegarde(self) -> str | None:
+        """Dossier choisi par l'utilisateur (de préférence synchronisé avec un cloud), None s'il n'en a pas choisi."""
+        dossier = self.settings.value("dossier_sauvegarde")
+        return str(dossier) if dossier else None
+
+    def sauvegarder(self, motif: str = "") -> str | None:
+        """Copie la base dans le dossier de sauvegarde, ou à défaut dans le dossier « sauvegardes » local.
+        Renvoie le chemin de la copie, None si elle a échoué (l'erreur est affichée)."""
+        dossier = self.dossier_sauvegarde() or os.path.join(os.path.dirname(self.chemin_base), "sauvegardes")
+        try:
+            chemin = sauvegarde.sauvegarder(self.chemin_base, dossier)
+        except (OSError, sqlite3.Error) as e:
+            signaler_erreur(self.view, "Sauvegarde impossible",
+                            f"La copie n'a pas pu être écrite dans « {dossier} » : {e}.\n"
+                            "Vérifiez que le dossier existe et que le service de synchronisation est lancé.")
+            return None
+        self.message(f"Sauvegarde {motif + ' ' if motif else ''}enregistrée : {chemin}")
+        if self.donnees:
+            self.recap.rafraichir(self.donnees)  # date de la dernière sauvegarde
+        return chemin
+
+    def choisir_dossier_sauvegarde(self):
+        actuel = self.dossier_sauvegarde() or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.HomeLocation)
+        dossier = QFileDialog.getExistingDirectory(
+            self.view, "Dossier de sauvegarde (OneDrive, Google Drive, Dropbox…)", actuel)
+        if dossier:
+            self.settings.setValue("dossier_sauvegarde", dossier)
+            self.sauvegarder("initiale")
 
     def message(self, texte: str):
         self.view.afficher_message(texte)
 
     # --- Thème ---
     def _libeller_bouton_theme(self, theme: Theme):
-        self.view.btn_theme.setText("Thème classique" if theme.id == CYBERPUNK.id else "Thème Cyberpunk")
+        texte = "Thème classique" if theme.id == CYBERPUNK.id else "Thème Cyberpunk"
+        self.view.btn_theme.setToolTip(f"Passer au {texte.lower()} (Ctrl+T)")
+        self.view.btn_theme.setAccessibleName(f"Passer au {texte.lower()}")
 
     def _sur_changement_theme(self, theme: Theme):
         self._libeller_bouton_theme(theme)
@@ -108,7 +163,7 @@ class MainController:
         if not chemin.lower().endswith(".xlsx"):
             chemin += ".xlsx"
         try:
-            exporter_bilan(chemin, d.nom_association, d.exercice, d.comptes, d.categories, d.operations)
+            exporter_bilan(chemin, d.nom_association, d.exercice, d.comptes, d.categories, d.operations, d.tiers)
         except PermissionError:
             signaler_erreur(self.view, "Export impossible",
                             "Le fichier est sans doute ouvert dans Excel. Fermez-le puis relancez l'export.")

@@ -69,7 +69,8 @@ class PageParametres(QScrollArea):
 
     def _panneau_association(self) -> Panneau:
         p = Panneau()
-        p.contenu.addWidget(TitreSection("Association et exercice"))
+        self.titre_association = TitreSection("Association et exercice")
+        p.contenu.addWidget(self.titre_association)
         self.nom_association_input = QLineEdit()
         self.nom_association_input.setMaxLength(80)
         self.champ_nom_association = ChampFormulaire("Nom de l'association", self.nom_association_input)
@@ -85,12 +86,16 @@ class PageParametres(QScrollArea):
         dates.addWidget(ChampFormulaire("Début de l'exercice", self.debut_input), 1)
         dates.addWidget(self.champ_fin, 1)
         p.contenu.addLayout(dates)
-        aide = etiquette("La synthèse et le bilan exporté couvrent cette période. "
-                         "Le titre du bilan reprend l'année de clôture.", "aide")
+        aide = etiquette("Dates de l'exercice choisi dans l'en-tête. La synthèse et le bilan exporté couvrent cette "
+                         "période ; le titre du bilan reprend l'année de clôture. Un nouvel exercice d'un an est créé "
+                         "automatiquement quand le précédent est clos.", "aide")
         aide.setWordWrap(True)
         p.contenu.addWidget(aide)
 
         ligne = QHBoxLayout()
+        self.btn_nouvel_exercice = bouton("Nouvel exercice", None, "plus",
+                                          "Créer l'exercice suivant le dernier, avec les soldes de clôture reportés")
+        ligne.addWidget(self.btn_nouvel_exercice)
         ligne.addStretch()
         self.btn_enregistrer_association = bouton("Enregistrer", "primaire")
         ligne.addWidget(self.btn_enregistrer_association)
@@ -100,7 +105,8 @@ class PageParametres(QScrollArea):
     def _panneau_comptes(self) -> Panneau:
         p = Panneau()
         p.contenu.addWidget(TitreSection("Comptes de trésorerie"))
-        aide = etiquette("Le solde initial est le solde du compte avant la première opération saisie.", "aide")
+        aide = etiquette("Le solde initial est le solde du compte avant la toute première opération saisie, "
+                         "tous exercices confondus.", "aide")
         aide.setWordWrap(True)
         p.contenu.addWidget(aide)
         self.table_comptes = _tableau(["Code", "Nom", "Solde initial"], 1)
@@ -118,13 +124,26 @@ class PageParametres(QScrollArea):
         self.label_chemin_base.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         p.contenu.addWidget(self.label_chemin_base)
         ligne = QHBoxLayout()
-        self.btn_ouvrir_dossier = bouton("Ouvrir le dossier", None, "dossier",
-                                         "Ouvrir le dossier de la base de données, pour la sauvegarder")
-        self.btn_importer_base = bouton("Importer une base…", None, None,
-                                        "Reprendre les données d'une autre installation, par exemple la version 1")
+        self.btn_ouvrir_dossier = bouton("Ouvrir le dossier", None, "dossier", "Ouvrir le dossier de la base de données")
+        self.btn_importer_base = bouton("Importer…", None, None,
+                                        "Importer une base OdinFinance (.db, remplace tout) "
+                                        "ou un bilan financier Excel (.xlsx, recrée son exercice)")
         ligne.addWidget(self.btn_ouvrir_dossier)
         ligne.addStretch()
         ligne.addWidget(self.btn_importer_base)
+        p.contenu.addLayout(ligne)
+
+        self.label_dossier_sauvegarde = etiquette("", "aide")
+        self.label_dossier_sauvegarde.setWordWrap(True)
+        self.label_dossier_sauvegarde.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        p.contenu.addWidget(self.label_dossier_sauvegarde)
+        ligne = QHBoxLayout()
+        self.btn_choisir_sauvegarde = bouton("Dossier de sauvegarde…", None, "dossier",
+                                             "Choisir un dossier synchronisé (OneDrive, Google Drive, Dropbox…)")
+        self.btn_sauvegarder = bouton("Sauvegarder maintenant", None, None, "Copier la base dans le dossier de sauvegarde")
+        ligne.addWidget(self.btn_choisir_sauvegarde)
+        ligne.addStretch()
+        ligne.addWidget(self.btn_sauvegarder)
         p.contenu.addLayout(ligne)
         return p
 

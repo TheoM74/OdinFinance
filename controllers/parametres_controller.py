@@ -5,7 +5,9 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QApplication, QFileDialog
 
 from controllers.commun import editer_avec_dialogue
-from database.modeles import ErreurMetier
+from database.modeles import ErreurMetier, Exercice
+from services.import_excel import lire_bilan
+from services.montants import formater_montant
 from views.dialogues import DialogueCategorie, DialogueCompte, DialogueTiers, confirmer, signaler_erreur
 
 DUREE_MAX_EXERCICE = 731  # jours : un exercice dure au plus deux ans (premier exercice allongé)
@@ -21,7 +23,10 @@ class ParametresController:
         v.btn_enregistrer_association.clicked.connect(self.enregistrer_association)
         v.nom_association_input.returnPressed.connect(self.enregistrer_association)
         v.btn_ouvrir_dossier.clicked.connect(self.ouvrir_dossier)
-        v.btn_importer_base.clicked.connect(self.importer_base)
+        v.btn_importer_base.clicked.connect(self.importer)
+        v.btn_nouvel_exercice.clicked.connect(self.nouvel_exercice)
+        v.btn_choisir_sauvegarde.clicked.connect(principal.choisir_dossier_sauvegarde)
+        v.btn_sauvegarder.clicked.connect(lambda: principal.sauvegarder())
 
         # Chaque liste : (vue, ajouter, modifier, supprimer, actions)
         for vue, ajouter, modifier, supprimer, actions in (
@@ -54,9 +59,14 @@ class ParametresController:
         ex = d.exercice
         v.afficher_association(d.nom_association, QDate(ex.debut.year, ex.debut.month, ex.debut.day),
                                QDate(ex.fin.year, ex.fin.month, ex.fin.day))
+        v.titre_association.setText(f"Association et exercice {ex.libelle}")
         v.label_chemin_base.setText(f"OdinFinance {QApplication.applicationVersion()}\n"
-                                    f"Base de données : {self.principal.chemin_base}\n"
-                                    "Copiez ce fichier pour sauvegarder la trésorerie.")
+                                    f"Base de données : {self.principal.chemin_base}")
+        dossier = self.principal.dossier_sauvegarde()
+        v.label_dossier_sauvegarde.setText(
+            f"Sauvegardes : {dossier}" if dossier else
+            "Sauvegardes : aucun dossier choisi, les copies restent sur ce PC. "
+            "Choisissez un dossier OneDrive, Google Drive ou Dropbox pour les mettre à l'abri.")
 
     def _apres_modification(self, message: str):
         self.principal.recharger()
@@ -81,28 +91,69 @@ class ParametresController:
             valide = False
         if not valide:
             return
+        nouveau = Exercice(debut, fin)
+        try:
+            self.queries.enregistrer_exercice(self.donnees.exercice, nouveau)
+        except ErreurMetier as e:
+            v.champ_fin.afficher_erreur(str(e))
+            return
         self.queries.set_parametre("nom_association", nom)
-        self.queries.set_parametre("exercice_debut", debut.isoformat())
-        self.queries.set_parametre("exercice_fin", fin.isoformat())
+        self.principal.choisir_exercice(nouveau)
         self._apres_modification(f"Exercice enregistré : du {debut:%d/%m/%Y} au {fin:%d/%m/%Y}.")
+
+    def nouvel_exercice(self):
+        suivant = self.donnees.exercices[-1].suivant()
+        self.queries.enregistrer_exercice(None, suivant)
+        self.principal.choisir_exercice(suivant)
+        self._apres_modification(f"Exercice {suivant.libelle} créé : il démarre avec les soldes de clôture du précédent.")
 
     def ouvrir_dossier(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(self.principal.chemin_base)))
 
-    def importer_base(self):
-        source, _ = QFileDialog.getOpenFileName(self.vue, "Importer une base OdinFinance", "",
-                                                "Base OdinFinance (*.db);;Tous les fichiers (*)")
-        if not source or not confirmer(
-                self.vue, "Importer une base",
-                f"Remplacer les données actuelles par celles de « {os.path.basename(source)} » ?\n"
-                "Les données actuelles sont d'abord sauvegardées dans le dossier de la base.", "Importer"):
+    def importer(self):
+        source, _ = QFileDialog.getOpenFileName(
+            self.vue, "Importer une base ou un bilan", "",
+            "Base OdinFinance ou bilan Excel (*.db *.xlsx);;Base OdinFinance (*.db);;Bilan financier Excel (*.xlsx)")
+        if not source:
             return
         try:
-            sauvegarde = self.queries.db.importer(source)
+            if source.lower().endswith(".xlsx"):
+                self._importer_bilan(source)
+            else:
+                self._importer_base(source)
         except ErreurMetier as e:
             signaler_erreur(self.vue, "Import impossible", str(e))
+
+    def _importer_base(self, source: str):
+        if not confirmer(self.vue, "Importer une base",
+                         f"Remplacer toutes les données actuelles par celles de « {os.path.basename(source)} » ?\n"
+                         "Une sauvegarde des données actuelles est faite avant.", "Remplacer"):
             return
-        self._apres_modification(f"Base importée. Les données précédentes sont sauvegardées : {sauvegarde}")
+        if not self.principal.sauvegarder("avant import"):
+            return
+        self.queries.db.importer(source)
+        self.principal.settings.remove("exercice")  # l'exercice affiché peut ne plus exister
+        self._apres_modification(f"Base « {os.path.basename(source)} » importée. Les données précédentes sont sauvegardées.")
+
+    def _importer_bilan(self, source: str):
+        bilan = lire_bilan(source)
+        ex = bilan.exercice
+        existantes = self.queries.compter_operations_periode(ex)
+        question = (f"Importer l'exercice du {ex.debut:%d/%m/%Y} au {ex.fin:%d/%m/%Y} depuis « {os.path.basename(source)} » ?\n"
+                    f"{len(bilan.operations)} opération(s) sur {len(bilan.comptes)} compte(s) ; soldes d'ouverture : "
+                    + ", ".join(f"{nom} {formater_montant(solde)}" for _, nom, solde in bilan.comptes) + ".")
+        if existantes:
+            question += f"\n\nLes {existantes} opération(s) déjà saisies sur cet exercice seront remplacées."
+        question += "\nUne sauvegarde des données actuelles est faite avant."
+        if not confirmer(self.vue, "Importer un bilan Excel", question, "Importer"):
+            return
+        if not self.principal.sauvegarder("avant import"):
+            return
+        avertissements = self.queries.importer_exercice(bilan)
+        self.principal.choisir_exercice(ex)
+        self._apres_modification(f"Exercice {ex.libelle} importé : {len(bilan.operations)} opération(s).")
+        if avertissements:
+            signaler_erreur(self.vue, "Import terminé : à vérifier", "\n\n".join(avertissements))
 
     # --- Comptes ---
     def _compte(self):
@@ -121,8 +172,19 @@ class ParametresController:
 
     def supprimer_compte(self):
         compte = self._compte()
-        if compte and confirmer(self.vue, "Supprimer le compte", f"Supprimer le compte « {compte.nom} » ?", "Supprimer"):
-            self._supprimer(lambda: self.queries.supprimer_compte(compte.id), f"Compte « {compte.nom} » supprimé.")
+        if not compte:
+            return
+        operations = self.queries.compter_operations_compte(compte.id)
+        question = f"Supprimer le compte « {compte.nom} » ?"
+        if operations:
+            question += (f"\n\nSes {operations} opération(s), tous exercices confondus (virements vers ou depuis ce "
+                         "compte compris), seront supprimées aussi. Une sauvegarde est faite avant.")
+        if not confirmer(self.vue, "Supprimer le compte", question,
+                         f"Supprimer le compte et {operations} opération(s)" if operations else "Supprimer"):
+            return
+        if operations and not self.principal.sauvegarder("avant suppression"):
+            return
+        self._supprimer(lambda: self.queries.supprimer_compte(compte.id), f"Compte « {compte.nom} » supprimé.")
 
     # --- Catégories ---
     def _categorie(self):

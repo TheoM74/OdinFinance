@@ -1,13 +1,14 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar, QVBoxLayout, QWidget
 
 from views.page_journal import PageJournal
 from views.page_parametres import PageParametres
+from views.page_recap import PageRecap
 from views.page_synthese import PageSynthese
 from views.widgets import FondApplication, Logo, bouton
 
-PAGES = ["Synthèse", "Journal", "Paramètres"]
+PAGES = ["Synthèse", "Récap", "Journal", "Paramètres"]
 
 
 class MainWindow(QMainWindow):
@@ -26,9 +27,10 @@ class MainWindow(QMainWindow):
 
         self.pages = QStackedWidget()
         self.page_synthese = PageSynthese()
+        self.page_recap = PageRecap()
         self.page_journal = PageJournal()
         self.page_parametres = PageParametres()
-        for page in (self.page_synthese, self.page_journal, self.page_parametres):
+        for page in (self.page_synthese, self.page_recap, self.page_journal, self.page_parametres):
             self.pages.addWidget(page)
         layout.addWidget(self.pages, 1)
         self.navigation.currentChanged.connect(self.pages.setCurrentIndex)
@@ -49,7 +51,7 @@ class MainWindow(QMainWindow):
         ligne.setSpacing(12)
 
         ligne.addWidget(Logo())
-        ligne.addSpacing(20)
+        ligne.addSpacing(8)
         self.navigation = QTabBar()
         self.navigation.setObjectName("navigation")
         self.navigation.setDrawBase(False)
@@ -61,12 +63,16 @@ class MainWindow(QMainWindow):
         ligne.addWidget(self.navigation, 0, Qt.AlignmentFlag.AlignBottom)
         ligne.addStretch()
 
-        self.label_exercice = QLabel()
-        self.label_exercice.setObjectName("exercice_entete")
-        ligne.addWidget(self.label_exercice)
-        ligne.addSpacing(8)
-        self.btn_theme = bouton("", "discret", "theme", "Changer de thème (Ctrl+T)")
-        self.btn_exporter = bouton("Exporter le bilan", "primaire", "exporter",
+        # Choix de l'année comptable affichée : synthèse, journal, récap et export suivent ce choix.
+        self.choix_exercice = QComboBox()
+        self.choix_exercice.setToolTip("Exercice affiché (du début à la clôture). "
+                                       "Une nouvelle année démarre avec les soldes de clôture de la précédente.")
+        self.choix_exercice.setAccessibleName("Exercice affiché")
+        self.choix_exercice.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        ligne.addWidget(self.choix_exercice)
+        # Icône seule : avec quatre onglets et le choix d'exercice, le libellé ne tient plus dans l'en-tête.
+        self.btn_theme = bouton("", "icone", "theme")
+        self.btn_exporter = bouton("Exporter", "primaire", "exporter",
                                    "Exporter le bilan financier de l'exercice au format Excel (Ctrl+E)")
         ligne.addWidget(self.btn_theme)
         ligne.addWidget(self.btn_exporter)

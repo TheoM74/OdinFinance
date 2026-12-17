@@ -15,7 +15,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.worksheet import Worksheet
 
-from database.modeles import Categorie, Compte, Operation
+from database.modeles import Categorie, Compte, Operation, Tiers
 from services.bilan import CompteResultat, Exercice, compte_resultat, fin_de_mois, journal_compte
 from services.montants import nom_mois
 
@@ -63,8 +63,20 @@ TITRE = Style(gras=True, couleur=BLEU, taille=18, cadre=None, alignement=CENTRE)
 SOUS_TITRE = Style(italique=True, couleur="595959", cadre=None, alignement=CENTRE)
 
 
+class Formule(str):
+    """Formule écrite par l'export. Tout autre texte commençant par « = » (un libellé saisi) reste du texte :
+    sinon openpyxl en ferait une formule, exécutée par Excel à l'ouverture (injection de formule)."""
+
+
+def _poser(cellule, valeur):
+    cellule.value = valeur
+    if cellule.data_type == "f" and not isinstance(valeur, Formule):
+        cellule.data_type = "s"
+    return cellule
+
+
 def _ecrire(ws: Worksheet, ligne: int, col: int, valeur, style: Style = NORMAL, format: str | None = None):
-    cellule = ws.cell(row=ligne, column=col, value=valeur)
+    cellule = _poser(ws.cell(row=ligne, column=col), valeur)
     style.appliquer(cellule)
     if format:
         cellule.number_format = format
@@ -77,7 +89,7 @@ def _fusionner(ws: Worksheet, ligne: int, col_debut: int, col_fin: int, valeur, 
         for c in range(col_debut, col_fin + 1):
             style.appliquer(ws.cell(row=l, column=c))  # les bordures d'une plage fusionnée se posent case par case
     ws.merge_cells(start_row=ligne, start_column=col_debut, end_row=ligne_fin, end_column=col_fin)
-    ws.cell(row=ligne, column=col_debut, value=valeur)
+    _poser(ws.cell(row=ligne, column=col_debut), valeur)
 
 
 def _ref(col: int, ligne: int) -> str:
@@ -176,7 +188,7 @@ def _bloc_compte(ws: Worksheet, col: int, compte: Compte, operations: list[Opera
         for cote, liste in ((debit, sous_totaux_debit), (credit, sous_totaux_credit)):
             _ecrire(ws, ligne, cote, cloture_mois, GRAS, FORMAT_DATE)
             _ecrire(ws, ligne, cote + 1, "Sous-total", GRAS)
-            somme = f"=SUM({_ref(cote + 2, premiere)}:{_ref(cote + 2, derniere)})"
+            somme = Formule(f"=SUM({_ref(cote + 2, premiere)}:{_ref(cote + 2, derniere)})")
             _ecrire(ws, ligne, cote + 2, somme, GRAS, FORMAT_EUROS)
             liste.append(_ref(cote + 2, ligne))
         ref_debit, ref_credit = sous_totaux_debit[-1], sous_totaux_credit[-1]
@@ -185,10 +197,10 @@ def _bloc_compte(ws: Worksheet, col: int, compte: Compte, operations: list[Opera
         # Solde de fin de mois (côté débit) et variation du mois (côté crédit)
         _ecrire(ws, ligne, debit, cloture_mois, SOLDE, FORMAT_DATE)
         _ecrire(ws, ligne, debit + 1, f"Solde de {nom_mois(mois.annee, mois.mois)}", SOLDE)
-        _ecrire(ws, ligne, debit + 2, f"={ref_solde}+{ref_debit}-{ref_credit}", SOLDE, FORMAT_EUROS)
+        _ecrire(ws, ligne, debit + 2, Formule(f"={ref_solde}+{ref_debit}-{ref_credit}"), SOLDE, FORMAT_EUROS)
         _ecrire(ws, ligne, credit, cloture_mois, GRAS, FORMAT_DATE)
         _ecrire(ws, ligne, credit + 1, "Variation du mois", GRAS)
-        _ecrire(ws, ligne, credit + 2, f"={ref_debit}-{ref_credit}", GRAS, FORMAT_VARIATION)
+        _ecrire(ws, ligne, credit + 2, Formule(f"={ref_debit}-{ref_credit}"), GRAS, FORMAT_VARIATION)
         ref_solde = _ref(debit + 2, ligne)
         ligne += 1
 
@@ -196,7 +208,7 @@ def _bloc_compte(ws: Worksheet, col: int, compte: Compte, operations: list[Opera
     for cote, liste in ((debit, sous_totaux_debit), (credit, sous_totaux_credit)):
         _ecrire(ws, ligne, cote, exercice.fin, GRAS, FORMAT_DATE)
         _ecrire(ws, ligne, cote + 1, "Total de l'exercice", GRAS)
-        _ecrire(ws, ligne, cote + 2, "=" + "+".join(liste), GRAS, FORMAT_EUROS)
+        _ecrire(ws, ligne, cote + 2, Formule("=" + "+".join(liste)), GRAS, FORMAT_EUROS)
     return ref_solde
 
 
@@ -222,10 +234,10 @@ def _feuille_resume(ws: Worksheet, nom_association: str, exercice: Exercice, com
     _ecrire(ws, 5, 2, f"Soldes au {exercice.fin:%d/%m/%Y}", Style(gras=True, cadre=None))
     for i, compte in enumerate(comptes):
         _ecrire(ws, 6, 2 + i, compte.nom).alignment = ENTETE
-        _ecrire(ws, 7, 2 + i, f"='{feuille_journaux}'!{soldes_cloture[compte.id]}", NORMAL, FORMAT_EUROS)
+        _ecrire(ws, 7, 2 + i, Formule(f"='{feuille_journaux}'!{soldes_cloture[compte.id]}"), NORMAL, FORMAT_EUROS)
     col_total = 2 + len(comptes)
     _ecrire(ws, 6, col_total, "Total", GRAS).alignment = ENTETE
-    somme = f"=SUM({_ref(2, 7)}:{_ref(col_total - 1, 7)})" if comptes else 0
+    somme = Formule(f"=SUM({_ref(2, 7)}:{_ref(col_total - 1, 7)})") if comptes else 0
     _ecrire(ws, 7, col_total, somme, Style(gras=True, couleur=VERT), FORMAT_EUROS)
 
     # Compte de résultat : catégories racines puis lignes « dont »
@@ -241,18 +253,18 @@ def _feuille_resume(ws: Worksheet, nom_association: str, exercice: Exercice, com
     produits = "+".join(refs_produits) or "0"
     charges = "+".join(refs_charges) or "0"
     _ecrire(ws, 10, col_resultat, "Résultat", GRAS).alignment = ENTETE
-    _ecrire(ws, 11, col_resultat, f"=({produits})-({charges})", GRAS, FORMAT_VARIATION)
+    _ecrire(ws, 11, col_resultat, Formule(f"=({produits})-({charges})"), GRAS, FORMAT_VARIATION)
 
     # Totaux, alignés sous la colonne Résultat
     col_gains = max(2, col_resultat - 2)
     for decalage, (libelle, formule, couleur) in enumerate([
-        ("Gains totaux", f"={produits}", VERT),
-        ("Dépenses totales", f"={charges}", ROUGE),
+        ("Gains totaux", Formule(f"={produits}"), VERT),
+        ("Dépenses totales", Formule(f"={charges}"), ROUGE),
     ]):
         _ecrire(ws, 13, col_gains + decalage, libelle, Style(gras=True, couleur=BLEU))
         _ecrire(ws, 14, col_gains + decalage, formule, Style(gras=True, couleur=couleur), FORMAT_EUROS)
     _ecrire(ws, 13, col_gains + 2, "Résultat", GRAS)
-    _ecrire(ws, 14, col_gains + 2, f"={_ref(col_gains, 14)}-{_ref(col_gains + 1, 14)}", GRAS, FORMAT_VARIATION)
+    _ecrire(ws, 14, col_gains + 2, Formule(f"={_ref(col_gains, 14)}-{_ref(col_gains + 1, 14)}"), GRAS, FORMAT_VARIATION)
 
     # Cadres de signature
     milieu = 2 + max(2, (derniere_col - 1) // 2)
@@ -271,8 +283,30 @@ def _feuille_resume(ws: Worksheet, nom_association: str, exercice: Exercice, com
     _mise_en_page(ws, 1, 1)
 
 
+# --- Feuille 3 (masquée) : données brutes, relues par l'import pour recréer la base sans perte ---
+FEUILLE_DONNEES = "Données OdinFinance"
+COLONNES_DONNEES = ["Date", "Libellé", "Montant (centimes)", "Type", "Compte", "Catégorie", "Sous-catégorie de",
+                    "Vers le compte", "Tiers", "Type de tiers", "Référence"]
+
+
+def _feuille_donnees(ws: Worksheet, operations: list[Operation], categories: list[Categorie], tiers: list[Tiers]):
+    ws.title = FEUILLE_DONNEES
+    ws.sheet_state = "hidden"
+    noms_categories = {c.id: c.nom for c in categories}
+    parents = {c.id: noms_categories.get(c.parent_id) for c in categories}
+    types_tiers = {t.id: t.type_tier for t in tiers}
+    for col, titre in enumerate(COLONNES_DONNEES, 1):
+        _poser(ws.cell(row=1, column=col), titre)
+    for ligne, op in enumerate(sorted(operations, key=lambda o: (o.date, o.id)), 2):
+        valeurs = [op.date, op.libelle, op.montant, op.type_operation, op.compte_nom, op.categorie_nom,
+                   parents.get(op.categorie_id), op.compte_destination_nom, op.tier_nom, types_tiers.get(op.tier_id),
+                   op.reference]
+        for col, valeur in enumerate(valeurs, 1):
+            _poser(ws.cell(row=ligne, column=col), valeur)
+
+
 def exporter_bilan(chemin: str, nom_association: str, exercice: Exercice, comptes: list[Compte],
-                   categories: list[Categorie], operations: list[Operation]):
+                   categories: list[Categorie], operations: list[Operation], tiers: list[Tiers] = ()):
     """Écrit le classeur complet de l'exercice dans `chemin`."""
     operations_exercice = [op for op in operations if exercice.contient(op.date)]
     wb = openpyxl.Workbook()
@@ -280,5 +314,6 @@ def exporter_bilan(chemin: str, nom_association: str, exercice: Exercice, compte
     soldes_cloture = _feuille_journaux(journaux, nom_association, exercice, comptes, operations)
     _feuille_resume(wb.create_sheet(), nom_association, exercice, comptes,
                     compte_resultat(categories, operations_exercice), soldes_cloture, journaux.title)
+    _feuille_donnees(wb.create_sheet(), operations_exercice, categories, tiers)
     wb.calculation.fullCalcOnLoad = True  # les formules sont calculées à l'ouverture
     wb.save(chemin)

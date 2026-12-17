@@ -3,35 +3,7 @@ from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from database.modeles import DEPENSE, RECETTE, Categorie, Compte, Operation
-
-
-@dataclass(frozen=True)
-class Exercice:
-    debut: date
-    fin: date
-
-    @property
-    def annee(self) -> int:
-        """Année affichée dans le titre : celle de la clôture (« Bilan financier 2026 » pour avril 2025 → mars 2026)."""
-        return self.fin.year
-
-    def contient(self, jour: date) -> bool:
-        return self.debut <= jour <= self.fin
-
-    def mois(self) -> list[tuple[int, int]]:
-        """Liste des (année, mois) couverts, dans l'ordre."""
-        resultat, annee, mois = [], self.debut.year, self.debut.month
-        while (annee, mois) <= (self.fin.year, self.fin.month):
-            resultat.append((annee, mois))
-            annee, mois = (annee + 1, 1) if mois == 12 else (annee, mois + 1)
-        return resultat
-
-    @staticmethod
-    def par_defaut(aujourd_hui: date) -> "Exercice":
-        """Exercice d'avril à mars, comme le bilan du BDE, contenant la date du jour."""
-        annee = aujourd_hui.year if aujourd_hui.month >= 4 else aujourd_hui.year - 1
-        return Exercice(date(annee, 4, 1), date(annee + 1, 3, 31))
+from database.modeles import DEPENSE, RECETTE, Categorie, Compte, Exercice, Operation  # Exercice : réexporté
 
 
 def fin_de_mois(annee: int, mois: int) -> date:
@@ -154,3 +126,46 @@ def journal_compte(compte: Compte, operations: list[Operation], exercice: Exerci
             solde += sum(l.montant if l.debit else -l.montant for l in lignes)
             mois_journal.append(MoisJournal(annee, mois, lignes, solde))
     return JournalCompte(compte, exercice.debut - timedelta(days=1), ouverture, mois_journal)
+
+
+# --- Récap (écran multi-exercices) ---
+@dataclass(frozen=True)
+class ResumeExercice:
+    exercice: Exercice
+    recettes: int
+    depenses: int
+    tresorerie_cloture: int  # total des comptes à la clôture (ou à la date du jour si l'exercice est en cours)
+    nb_operations: int
+
+    @property
+    def resultat(self) -> int:
+        return self.recettes - self.depenses
+
+
+def _total(operations: list[Operation], type_flux: str) -> int:
+    return sum(op.montant for op in operations if op.type_flux == type_flux)
+
+
+def resume_exercice(exercice: Exercice, comptes: list[Compte], operations: list[Operation], aujourd_hui: date) -> ResumeExercice:
+    dans = [op for op in operations if exercice.contient(op.date)]
+    cloture = min(exercice.fin, max(aujourd_hui, exercice.debut))
+    tresorerie = sum(s for _, s in soldes_par_compte(comptes, operations, jusqu_au=cloture))
+    return ResumeExercice(exercice, _total(dans, RECETTE), _total(dans, DEPENSE), tresorerie, len(dans))
+
+
+def totaux_par_mois(exercice: Exercice, operations: list[Operation]) -> list[tuple[int, int, int, int]]:
+    """(année, mois, recettes, dépenses) pour chaque mois de l'exercice, mois vides compris."""
+    resultat = []
+    for annee, mois in exercice.mois():
+        du_mois = [op for op in operations if (op.date.year, op.date.month) == (annee, mois)]
+        resultat.append((annee, mois, _total(du_mois, RECETTE), _total(du_mois, DEPENSE)))
+    return resultat
+
+
+def tiers_principaux(operations: list[Operation], nombre: int = 5) -> list[tuple[str, int]]:
+    """Tiers qui pèsent le plus (recettes et dépenses confondues), du plus gros au plus petit."""
+    volumes: dict[str, int] = {}
+    for op in operations:
+        if op.tier_nom and not op.est_virement:
+            volumes[op.tier_nom] = volumes.get(op.tier_nom, 0) + op.montant
+    return sorted(volumes.items(), key=lambda v: (-v[1], v[0]))[:nombre]

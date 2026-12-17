@@ -1,3 +1,5 @@
+from datetime import date
+
 from PyQt6.QtCore import QDate
 
 from controllers.commun import editer_avec_dialogue, options_categories, remplir_combo
@@ -36,6 +38,7 @@ class JournalController:
 
     # --- Affichage ---
     def rafraichir(self, donnees):
+        exercice_change = self.donnees is None or self.donnees.exercice != donnees.exercice
         self.donnees = d = donnees
         v = self.vue
         comptes = [(c.libelle, c.id) for c in d.comptes]
@@ -46,9 +49,9 @@ class JournalController:
         remplir_combo(v.tier_combo, [(t.nom, t.id) for t in d.tiers], "Aucun")
         remplir_combo(v.filtre_compte, [(c.nom, c.id) for c in d.comptes], "Tous les comptes")
         self._remplir_categories(v.type_operation.valeur())
-        v.afficher_operations(d.operations)
+        v.afficher_operations(d.operations_exercice)
         self._filtrer()
-        if self.operation_en_cours and all(op.id != self.operation_en_cours.id for op in d.operations):
+        if exercice_change or (self.operation_en_cours and all(op.id != self.operation_en_cours.id for op in d.operations)):
             self.reinitialiser_formulaire()
 
     def _remplir_categories(self, type_operation: str):
@@ -61,8 +64,9 @@ class JournalController:
         v.filtre.filtrer_compte(v.filtre_compte.currentData())
         total, visibles = v.modele.rowCount(), v.filtre.rowCount()
         if total == 0:
-            v.etat_vide.setText("Aucune opération pour l'instant.\n"
-                                "Saisissez la première avec le formulaire : elle apparaîtra ici.")
+            v.etat_vide.setText(f"Aucune opération sur l'exercice {self.donnees.exercice.libelle}.\n"
+                                "Saisissez la première avec le formulaire : elle apparaîtra ici.\n"
+                                "Les soldes de l'année précédente sont reportés automatiquement.")
         elif visibles == 0:
             v.etat_vide.setText("Aucune opération ne correspond à cette recherche.")
         v.pile_liste.setCurrentWidget(v.table if visibles else v.etat_vide)
@@ -87,7 +91,10 @@ class JournalController:
         v.reference_input.clear()
         v.tier_combo.setCurrentIndex(0)
         if not garder_contexte:
-            v.date_input.setDate(QDate.currentDate())
+            jour = date.today()
+            if self.donnees and not self.donnees.exercice.contient(jour):
+                jour = self.donnees.exercice.debut  # exercice passé ou futur : on propose son premier jour
+            v.date_input.setDate(QDate(jour.year, jour.month, jour.day))
             v.type_operation.choisir(DEPENSE)
         v.titre_formulaire.setText("Nouvelle opération")
         v.btn_enregistrer.setText("Enregistrer")
@@ -154,7 +161,8 @@ class JournalController:
         )
         message = f"« {libelle} » ({formater_montant(montant)}) {'mise à jour' if modification else 'enregistrée'}."
         if not self.donnees.exercice.contient(jour):
-            message += " Attention : sa date est hors de l'exercice en cours, elle n'apparaît pas dans la synthèse."
+            message += (" Attention : sa date est hors de l'exercice affiché ; "
+                        "choisissez son exercice dans l'en-tête pour la voir.")
         self.reinitialiser_formulaire(garder_contexte=True)
         self.principal.recharger()
         self.principal.message(message)

@@ -32,12 +32,19 @@ class TableResultat(QTableWidget):
         self.setFrameShape(QFrame.Shape.NoFrame)
 
     def afficher(self, lignes: list[LigneResultat], total: int):
-        theme = theme_actuel()
         contenu = []
         for ligne in lignes:
             contenu.append((ligne.categorie.nom, ligne.total, "racine"))
             contenu += [(f"dont {c.nom.lower()}", m, "dont") for c, m in ligne.sous_lignes]
-        self.setRowCount(len(contenu) + 1)
+        self._remplir(contenu, total)
+
+    def afficher_paires(self, paires: list[tuple[str, int]]):
+        """Simple liste « nom / montant », sans ligne de total (classements du Récap)."""
+        self._remplir([(nom, montant, "racine") for nom, montant in paires], None)
+
+    def _remplir(self, contenu: list[tuple[str, int, str]], total: int | None):
+        theme = theme_actuel()
+        self.setRowCount(len(contenu) + (total is not None))
         if not contenu:
             self.setRowCount(1)
             item = QTableWidgetItem(self.vide)
@@ -59,6 +66,8 @@ class TableResultat(QTableWidget):
             self.setItem(i, 0, nom_item)
             self.setItem(i, 1, montant_item)
 
+        if total is None:
+            return
         total_nom, total_montant = QTableWidgetItem("Total"), QTableWidgetItem(formater_montant(total))
         total_montant.setTextAlignment(DROITE)
         for item in (total_nom, total_montant):

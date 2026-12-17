@@ -58,5 +58,6 @@ class SyntheseController:
         aujourd_hui = date.today()
         date_soldes = ex.fin if aujourd_hui > ex.fin else aujourd_hui
         soldes = soldes_par_compte(d.comptes, d.operations, jusqu_au=date_soldes)
-        v.afficher_soldes([(c.nom, s) for c, s in soldes], sum(s for _, s in soldes),
-                          f"Soldes au {date_soldes:%d/%m/%Y}")
+        legende = (f"Soldes reportés de l'exercice précédent (au {date_soldes:%d/%m/%Y})" if aujourd_hui < ex.debut
+                   else f"Soldes au {date_soldes:%d/%m/%Y}")
+        v.afficher_soldes([(c.nom, s) for c, s in soldes], sum(s for _, s in soldes), legende)

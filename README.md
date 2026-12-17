@@ -64,12 +64,24 @@ OdinFinance/
 5. **Export du bilan financier (Ctrl+E) :**
    * Feuille « Bilan financier » : un journal par compte (Débit / Crédit), sous-totaux, solde et variation de chaque mois, total de l'exercice ; un compte par page à l'impression.
    * Feuille « Résumé financier » : soldes de clôture, compte de résultat par catégorie, gains, dépenses et résultat, cadres de signature des présidents et trésoriers sortants et entrants.
-6. **Deux thèmes (Ctrl+T) :**
+6. **Exercices annuels :**
+   * Un exercice par année comptable (du 1er avril au 31 mars par défaut), choisi dans l'en-tête. L'exercice suivant est créé automatiquement quand le précédent est clos, ou à l'avance avec « Nouvel exercice » dans Paramètres.
+   * Un nouvel exercice démarre avec un journal vide : seuls les soldes des comptes (caisses, compte courant, livret…) sont reportés depuis la clôture de l'année précédente.
+   * Synthèse, Journal, Récap et export du bilan suivent l'exercice choisi.
+7. **Récap :**
+   * Comparatif de tous les exercices (recettes, dépenses, résultat, trésorerie de clôture, nombre d'opérations).
+   * Recettes et dépenses mois par mois (survol d'un mois pour le détail), principaux postes de dépense et de recette, principaux tiers.
+   * État des sauvegardes.
+8. **Sauvegarde et import :**
+   * Copie de la base dans un dossier choisi, de préférence synchronisé (OneDrive, Google Drive, Dropbox) pour survivre à une panne du PC : à chaque fermeture, avant chaque import ou suppression de compte, et sur demande. Les 20 copies les plus récentes sont gardées. Pour restaurer, importer une copie.
+   * « Importer… » accepte une base OdinFinance (`.db`, remplace toutes les données) ou un bilan financier Excel (`.xlsx`, recrée l'exercice qu'il couvre : comptes, soldes d'ouverture et opérations). Les bilans exportés par la version 2.1 contiennent une feuille masquée qui permet une reprise exacte (catégories, tiers, virements) ; pour un bilan plus ancien, les opérations sont rangées dans des catégories « à classer » et les virements entre comptes sont retrouvés.
+   * Supprimer un compte supprime aussi ses opérations, après une confirmation qui en donne le nombre et une sauvegarde.
+9. **Deux thèmes (Ctrl+T) :**
    * **Cyberpunk** : identité du portfolio (palette du thème VS Code « Cyberpunk 2077 », polices Cyberpunk, Oxanium et Blender Pro, coins coupés, trame de fond).
    * **Classique** : thème clair et sobre, police du système, accent bleu du bilan Excel.
    * Le choix est mémorisé, comme la taille de la fenêtre et le dernier écran ouvert.
 
-Raccourcis : Ctrl+1 / Ctrl+2 / Ctrl+3 pour changer d'écran, Échap pour annuler une modification.
+Raccourcis : Ctrl+1 à Ctrl+4 pour changer d'écran, Échap pour annuler une modification.
 
 ## Données
 
@@ -79,9 +91,11 @@ La base `tresorerie.db` est enregistrée dans le dossier de données de l'utilis
 * macOS : `~/Library/Application Support/OdinFinance/OdinFinance/tresorerie.db`
 * Linux : `~/.local/share/OdinFinance/OdinFinance/tresorerie.db`
 
-Le chemin exact et un bouton « Ouvrir le dossier » se trouvent dans Paramètres : copier ce fichier suffit à sauvegarder la trésorerie.
+Le chemin exact et un bouton « Ouvrir le dossier » se trouvent dans Paramètres. Les sauvegardes automatiques vont dans le dossier choisi dans Paramètres > Données (ou, à défaut, dans le sous-dossier `sauvegardes` à côté de la base, sur le même disque : choisir un dossier synchronisé est recommandé).
 
-**Reprendre les données de la version 1 :** la version 1 enregistrait sa base dans le dossier de l'application (sous Windows : `OdinFinance\_internal\tresorerie.db`). Dans Paramètres > Données, « Importer une base… » permet de choisir ce fichier : il est converti automatiquement (montants en centimes, opérations rattachées à un compte « Compte courant ») et les données présentes avant l'import sont sauvegardées à côté. Si la version 2 est extraite par-dessus le dossier de la version 1, la reprise est automatique au premier lancement.
+**Sécurité :** les copies de sauvegarde ne sont pas chiffrées ; elles ont la protection du compte cloud qui les héberge (activer la double authentification). Un libellé commençant par « = » est exporté comme texte, jamais comme formule Excel. Une base importée est vérifiée (intégrité) et ses déclencheurs et vues sont supprimés ; un classeur importé est lu avec une protection contre les fichiers XML piégés et refusé au-delà de 20 Mo.
+
+**Reprendre les données de la version 1 :** la version 1 enregistrait sa base dans le dossier de l'application (sous Windows : `OdinFinance\_internal\tresorerie.db`). Dans Paramètres > Données, « Importer… » permet de choisir ce fichier : il est converti automatiquement (montants en centimes, opérations rattachées à un compte « Compte courant ») et les données présentes avant l'import sont sauvegardées à côté. Si la version 2 est extraite par-dessus le dossier de la version 1, la reprise est automatique au premier lancement.
 
 ## Automatisation et Déploiement
 

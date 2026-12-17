@@ -4,7 +4,8 @@ Two themes share one QSS template (`resources/style.qss`) and one set of compone
 
 ## Layout
 
-- Header bar: logo, navigation tabs (Synthèse, Journal, Paramètres), association and year, theme switch, primary « Exporter le bilan ».
+- Header bar: logo, navigation tabs (Synthèse, Récap, Journal, Paramètres), fiscal-year selector, icon-only theme switch, primary « Exporter ». The association name moved to the window title so the header fits 1080 px in Cyberpunk.
+- Récap: multi-year table (height fits its rows), monthly income/expense bars painted with theme tokens (`positif`, `danger`, `trait`), top lists reusing `TableResultat`, backup status (error colour while no synced folder is chosen).
 - Pages: 28 px side margins, 24 px top, 18–20 px between panels. Content sits in `Panneau` containers (20 px padding).
 - Journal: fixed 400 px entry form on the left (fields scroll when the window is short), operations table on the right.
 - Minimum window 1080 × 680.

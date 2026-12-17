@@ -1,5 +1,9 @@
 # Environnement virtuel
 venv/
+.venv/
+
+# Graphe de code généré (graphify)
+graphify-out/
 
 # Fichiers de cache Python
 __pycache__/

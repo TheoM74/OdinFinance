@@ -11,7 +11,7 @@ from database.queries import TresoQueries
 from views.main_window import MainWindow
 from views.theme import GestionnaireTheme
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 NOM_BASE = "tresorerie.db"
 
 
@@ -50,6 +50,7 @@ def main():
         view.restoreGeometry(settings.value("geometrie"))
     app.aboutToQuit.connect(lambda: settings.setValue("geometrie", view.saveGeometry()))
     controller = MainController(view, queries, themes, settings, chemin_base)  # référence gardée jusqu'à la fin
+    app.aboutToQuit.connect(lambda: controller.sauvegarder("de fermeture"))
 
     view.show()
     code = app.exec()

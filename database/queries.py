@@ -2,7 +2,9 @@ import sqlite3
 from datetime import date
 
 from database.db_manager import DBManager
-from database.modeles import Categorie, Compte, ErreurMetier, Operation, Tiers
+from database.modeles import (
+    VIREMENT, Categorie, Compte, ErreurMetier, Exercice, ExerciceImporte, Operation, Tiers,
+)
 
 PARAMETRES_DEFAUT = {
     "nom_association": "BDE ODIN",
@@ -58,13 +60,119 @@ class TresoQueries:
             "UPDATE comptes SET code = ?, nom = ?, solde_initial = ? WHERE id = ?",
             (code, nom, solde_initial, compte_id), doublon=f"Un compte « {nom} » existe déjà.")
 
-    def supprimer_compte(self, compte_id: int):
-        utilisations = self._compter(
+    def compter_operations_compte(self, compte_id: int) -> int:
+        return self._compter(
             "SELECT COUNT(*) FROM transactions WHERE compte_id = ? OR compte_destination_id = ?", (compte_id, compte_id))
-        if utilisations:
-            raise ErreurMetier(
-                f"Ce compte porte {utilisations} opération(s). Supprimez-les ou modifiez-les avant de supprimer le compte.")
-        self._ecrire("DELETE FROM comptes WHERE id = ?", (compte_id,))
+
+    def supprimer_compte(self, compte_id: int):
+        """Supprime le compte et toutes ses opérations (virements vers ou depuis ce compte compris)."""
+        with self.db.connexion() as conn:
+            conn.execute("DELETE FROM transactions WHERE compte_id = ? OR compte_destination_id = ?", (compte_id, compte_id))
+            conn.execute("DELETE FROM comptes WHERE id = ?", (compte_id,))
+
+    # --- EXERCICES ---
+    def get_exercices(self) -> list[Exercice]:
+        return [Exercice(date.fromisoformat(r["debut"]), date.fromisoformat(r["fin"]))
+                for r in self._lire("SELECT debut, fin FROM exercices ORDER BY debut")]
+
+    def enregistrer_exercice(self, ancien: Exercice | None, nouveau: Exercice):
+        """Ajoute (ancien=None) ou modifie un exercice ; deux exercices ne peuvent pas se chevaucher."""
+        for autre in self.get_exercices():
+            if autre != ancien and nouveau.debut <= autre.fin and nouveau.fin >= autre.debut:
+                raise ErreurMetier(f"Ces dates chevauchent l'exercice {autre.libelle} "
+                                   f"(du {autre.debut:%d/%m/%Y} au {autre.fin:%d/%m/%Y}).")
+        valeurs = (nouveau.debut.isoformat(), nouveau.fin.isoformat())
+        if ancien is None:
+            self._ecrire("INSERT INTO exercices (debut, fin) VALUES (?, ?)", valeurs)
+        else:
+            self._ecrire("UPDATE exercices SET debut = ?, fin = ? WHERE debut = ?", valeurs + (ancien.debut.isoformat(),))
+
+    def assurer_exercices(self, aujourd_hui: date) -> list[Exercice]:
+        """Crée les exercices manquants (un an chacun, à la suite des existants) pour couvrir toutes les opérations
+        et la date du jour, puis renvoie la liste complète."""
+        premiere = self._lire("SELECT MIN(date_transaction) FROM transactions")[0][0]
+        plus_ancien = min(aujourd_hui, date.fromisoformat(premiere)) if premiere else aujourd_hui
+        exercices = self.get_exercices() or [Exercice.par_defaut(plus_ancien)]
+        while exercices[0].debut > plus_ancien:
+            exercices.insert(0, exercices[0].precedent())
+        while exercices[-1].fin < aujourd_hui:
+            exercices.append(exercices[-1].suivant())
+        with self.db.connexion() as conn:
+            conn.executemany("INSERT OR IGNORE INTO exercices (debut, fin) VALUES (?, ?)",
+                             [(e.debut.isoformat(), e.fin.isoformat()) for e in exercices])
+        return self.get_exercices()
+
+    def compter_operations_periode(self, exercice: Exercice) -> int:
+        return self._compter("SELECT COUNT(*) FROM transactions WHERE date_transaction BETWEEN ? AND ?",
+                             (exercice.debut.isoformat(), exercice.fin.isoformat()))
+
+    def importer_exercice(self, donnees: ExerciceImporte) -> list[str]:
+        """Remplace les opérations de l'exercice par celles d'un bilan Excel, en une seule transaction.
+
+        Comptes, catégories et tiers inconnus sont créés. Si aucune opération n'existe avant l'exercice, le solde
+        initial de chaque compte du fichier devient son solde d'ouverture. Renvoie les avertissements à afficher."""
+        ex = donnees.exercice
+        if ex not in self.get_exercices():
+            self.enregistrer_exercice(None, ex)
+        avertissements = []
+        bornes = (ex.debut.isoformat(), ex.fin.isoformat())
+        with self.db.connexion() as conn:
+            conn.execute("DELETE FROM transactions WHERE date_transaction BETWEEN ? AND ?", bornes)
+
+            comptes = {r["nom"]: r["id"] for r in conn.execute("SELECT id, nom FROM comptes")}
+            for code, nom, _ in donnees.comptes:
+                if nom not in comptes:
+                    ordre = conn.execute("SELECT COALESCE(MAX(ordre) + 1, 0) FROM comptes").fetchone()[0]
+                    comptes[nom] = conn.execute("INSERT INTO comptes (code, nom, ordre) VALUES (?, ?, ?)",
+                                                (code, nom, ordre)).lastrowid
+            anterieures = conn.execute("SELECT COUNT(*) FROM transactions WHERE date_transaction < ?",
+                                       (bornes[0],)).fetchone()[0]
+            for _, nom, ouverture in donnees.comptes:
+                if not anterieures:
+                    conn.execute("UPDATE comptes SET solde_initial = ? WHERE id = ?", (ouverture, comptes[nom]))
+            if anterieures:
+                avertissements.append("Des opérations existent avant cet exercice : les soldes initiaux des comptes "
+                                      "n'ont pas été modifiés. Comparez les soldes d'ouverture avec le fichier.")
+
+            categories = {r["nom"]: (r["id"], r["type_flux"]) for r in conn.execute("SELECT id, nom, type_flux FROM categories")}
+
+            def categorie(nom: str, type_flux: str, parent: str | None) -> int:
+                if nom in categories:
+                    identifiant, type_existant = categories[nom]
+                    if type_existant != type_flux:
+                        raise ErreurMetier(f"La catégorie « {nom} » est une {type_existant.lower()} dans la base "
+                                           f"et une {type_flux.lower()} dans le fichier : renommez l'une des deux.")
+                    return identifiant
+                parent_id = categorie(parent, type_flux, None) if parent else None
+                identifiant = conn.execute("INSERT INTO categories (nom, type_flux, parent_id) VALUES (?, ?, ?)",
+                                           (nom, type_flux, parent_id)).lastrowid
+                categories[nom] = (identifiant, type_flux)
+                return identifiant
+
+            tiers = {r["nom"]: r["id"] for r in conn.execute("SELECT id, nom FROM tiers")}
+            for op in donnees.operations:
+                if op.compte not in comptes or (op.compte_destination and op.compte_destination not in comptes):
+                    raise ErreurMetier(f"L'opération « {op.libelle} » vise un compte absent du fichier.")
+                if not ex.contient(op.date):
+                    raise ErreurMetier(f"L'opération « {op.libelle} » du {op.date:%d/%m/%Y} est hors de l'exercice.")
+                virement = op.type_operation == VIREMENT
+                tier_id = None
+                if op.tiers and not virement:
+                    if op.tiers not in tiers:
+                        tiers[op.tiers] = conn.execute("INSERT INTO tiers (nom, type_tier) VALUES (?, ?)",
+                                                       (op.tiers, op.type_tier)).lastrowid
+                    tier_id = tiers[op.tiers]
+                conn.execute("""
+                    INSERT INTO transactions (date_transaction, description, montant_centimes, reference_facture,
+                                              compte_id, categorie_id, compte_destination_id, tier_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (op.date.isoformat(), op.libelle, op.montant, None if virement else op.reference, comptes[op.compte],
+                      None if virement else categorie(op.categorie, op.type_operation, op.categorie_parente),
+                      comptes[op.compte_destination] if virement else None, tier_id))
+        if donnees.categories_a_classer:
+            avertissements.append("Le fichier ne précise pas les catégories : les opérations sont rangées dans "
+                                  "« Recettes à classer » et « Dépenses à classer ». Reclassez-les dans le Journal.")
+        return avertissements
 
     # --- CATÉGORIES ---
     def get_toutes_categories(self) -> list[Categorie]:

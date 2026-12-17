@@ -31,7 +31,7 @@ QTabBar#navigation::tab {
     color: $texte_doux;
     font-family: "$police_titre";
     font-weight: 600;
-    padding: 18px 16px 15px 16px;
+    padding: 18px 14px 15px 14px;
     margin: 0 2px;
     border: none;
     border-bottom: 3px solid transparent;
@@ -42,11 +42,6 @@ QTabBar#navigation::tab:hover {
 QTabBar#navigation::tab:selected {
     color: $accent;
     border-bottom: 3px solid $accent;
-}
-
-QLabel#exercice_entete {
-    color: $texte_doux;
-    font-size: ${taille_petite}px;
 }
 
 /* ---------- Typographie ---------- */
@@ -409,4 +404,15 @@ QMessageBox QLabel {
 }
 QDialogButtonBox QPushButton {
     min-width: 96px;
+}
+
+/* Pastilles de légende du graphique du Récap */
+QFrame[pastille="positif"] {
+    background-color: $positif;
+    border: none;
+}
+
+QFrame[pastille="danger"] {
+    background-color: $danger;
+    border: none;
 }
