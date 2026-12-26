@@ -1,6 +1,6 @@
 """Composants communs aux écrans. Les éléments propres au thème Cyberpunk (coins coupés, encoche sous
 les titres, trame de fond, ombre du logo) sont peints ici, le QSS ne sachant pas les dessiner."""
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import (
     QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
@@ -169,6 +169,9 @@ class ChampFormulaire(QWidget):
     def __init__(self, legende: str, champ: QWidget, facultatif: bool = False, accessoire: QWidget | None = None):
         super().__init__()
         self.champ = champ
+        # Faire défiler la page ne doit pas modifier la date ou la liste survolée : la molette n'agit que sur le champ actif
+        champ.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        champ.installEventFilter(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(5)
@@ -191,6 +194,12 @@ class ChampFormulaire(QWidget):
         self.erreur.setWordWrap(True)
         self.erreur.setVisible(False)
         layout.addWidget(self.erreur)
+
+    def eventFilter(self, objet, evenement):
+        if evenement.type() == QEvent.Type.Wheel and not objet.hasFocus():
+            evenement.ignore()  # transmis à la zone de défilement parente
+            return True
+        return False
 
     def changer_legende(self, texte: str):
         self.legende.setText(texte)

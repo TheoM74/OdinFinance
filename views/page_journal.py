@@ -79,6 +79,8 @@ class PageJournal(QWidget):
 
         self.date_input = QDateEdit(QDate.currentDate())
         self.date_input.setCalendarPopup(True)
+        # Une année mal tapée (2062) créerait tous les exercices jusqu'à elle
+        self.date_input.setMaximumDate(QDate.currentDate().addYears(5))
         self.date_input.setDisplayFormat("dd/MM/yyyy")
         self.champ_date = ChampFormulaire("Date", self.date_input)
 
@@ -180,10 +182,11 @@ class PageJournal(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(36)
         entete = self.table.horizontalHeader()
         entete.setHighlightSections(False)
+        entete.setMinimumSectionSize(90)  # libellé et tiers restent lisibles dans une fenêtre étroite
         entete.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for col, mode in enumerate([QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.Stretch,
                                     QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
-                                    QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
+                                    QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents,
                                     QHeaderView.ResizeMode.ResizeToContents]):
             entete.setSectionResizeMode(col, mode)
 
@@ -233,6 +236,7 @@ class PageJournal(QWidget):
             items = []
             for texte, cle_tri in valeurs:
                 item = QStandardItem(texte)
+                item.setToolTip(texte)
                 item.setData(cle_tri, ROLE_TRI)
                 items.append(item)
             items[0].setData(op.id, ROLE_ID)

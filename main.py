@@ -11,7 +11,7 @@ from database.queries import TresoQueries
 from views.main_window import MainWindow
 from views.theme import GestionnaireTheme
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 NOM_BASE = "tresorerie.db"
 
 
