@@ -12,6 +12,7 @@ from datetime import date
 
 from PyQt6.QtCore import QEvent, QSettings
 from PyQt6.QtGui import QFontDatabase
+from PyQt6.QtNetwork import QSslSocket
 from PyQt6.QtWidgets import QApplication
 
 from controllers.main_controller import MainController
@@ -52,6 +53,8 @@ def verifier(app: QApplication) -> int:
             from openpyxl.xml import DEFUSEDXML, defusedxml_available
             if not (DEFUSEDXML and defusedxml_available()):  # lecture XML protégée des bilans importés
                 raise RuntimeError("defusedxml absent de l'exécutable")
+            if not QSslSocket.supportsSsl():  # sans HTTPS, plus aucune mise à jour possible
+                raise RuntimeError("HTTPS indisponible dans l'exécutable")
 
             chemin_base = os.path.join(dossier, "tresorerie.db")
             queries = TresoQueries(DBManager(chemin_base))

@@ -2,7 +2,7 @@ import os
 
 from PyQt6.QtCore import QDate, QUrl
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QApplication, QFileDialog
+from PyQt6.QtWidgets import QFileDialog
 
 from controllers.commun import editer_avec_dialogue
 from database.modeles import ErreurMetier, Exercice
@@ -60,8 +60,7 @@ class ParametresController:
         v.afficher_association(d.nom_association, QDate(ex.debut.year, ex.debut.month, ex.debut.day),
                                QDate(ex.fin.year, ex.fin.month, ex.fin.day))
         v.titre_association.setText(f"Association et exercice {ex.libelle}")
-        v.label_chemin_base.setText(f"OdinFinance {QApplication.applicationVersion()}\n"
-                                    f"Base de données : {self.principal.chemin_base}")
+        v.label_chemin_base.setText(f"Base de données : {self.principal.chemin_base}")
         dossier = self.principal.dossier_sauvegarde()
         v.label_dossier_sauvegarde.setText(
             f"Sauvegardes : {dossier}" if dossier else
