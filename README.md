@@ -21,7 +21,7 @@ Télécharger l'archive de son système dans la [dernière Release](https://gith
   ```
   Si le message « could not load the Qt platform plugin "xcb" » apparaît, installer la bibliothèque manquante (Ubuntu / Debian : `sudo apt install libxcb-cursor0`).
 
-Les données d'une version précédente sont reprises automatiquement (voir [Données](#données)).
+Les données d'une version précédente sont reprises automatiquement (voir [Données](#données)). À partir de la version 2.2, les versions suivantes s'installent avec le bouton « Mettre à jour ».
 
 ## Architecture Technique et Choix de Conception
 
@@ -80,6 +80,11 @@ OdinFinance/
    * **Cyberpunk** : identité du portfolio (palette du thème VS Code « Cyberpunk 2077 », polices Cyberpunk, Oxanium et Blender Pro, coins coupés, trame de fond).
    * **Classique** : thème clair et sobre, police du système, accent bleu du bilan Excel.
    * Le choix est mémorisé, comme la taille de la fenêtre et le dernier écran ouvert.
+
+10. **Mise à jour :**
+   * Au démarrage, l'application demande à GitHub le numéro de la dernière Release (aucune donnée de trésorerie n'est envoyée). Si une version plus récente existe, un bouton « Mettre à jour » apparaît sous l'en-tête et dans Paramètres.
+   * Un clic sauvegarde la base, télécharge l'archive, vérifie son empreinte SHA-256, remplace l'application et la relance. En cas d'échec, l'ancienne version est remise en place.
+   * Si l'application est dans un dossier protégé en écriture, le bouton ouvre la page de téléchargement.
 
 Raccourcis : Ctrl+1 à Ctrl+4 pour changer d'écran, Échap pour annuler une modification.
 

@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from controllers.journal_controller import JournalController
 from controllers.commun import remplir_combo
+from controllers.mise_a_jour_controller import MiseAJourController
 from controllers.parametres_controller import ParametresController
 from controllers.recap_controller import RecapController
 from controllers.synthese_controller import SyntheseController
@@ -51,6 +52,7 @@ class MainController:
         self.recap = RecapController(self)
         self.journal = JournalController(self)
         self.parametres = ParametresController(self)
+        self.mise_a_jour = MiseAJourController(self)
         view.choix_exercice.currentIndexChanged.connect(self._sur_choix_exercice)
 
         view.btn_theme.clicked.connect(themes.basculer)

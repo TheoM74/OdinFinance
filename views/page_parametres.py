@@ -63,9 +63,10 @@ class PageParametres(QScrollArea):
         grille.addWidget(self._panneau_donnees(), 3, 0)
         grille.addWidget(self._panneau_categories(), 1, 1, 2, 1)
         grille.addWidget(self._panneau_tiers(), 3, 1)
+        grille.addWidget(self._panneau_mise_a_jour(), 4, 0, 1, 2)
         grille.setColumnStretch(0, 1)
         grille.setColumnStretch(1, 1)
-        grille.setRowStretch(4, 1)
+        grille.setRowStretch(5, 1)
 
     def _panneau_association(self) -> Panneau:
         p = Panneau()
@@ -170,6 +171,18 @@ class PageParametres(QScrollArea):
         self.table_tiers = _tableau(["Nom", "Type"], 0)
         p.contenu.addWidget(self.table_tiers)
         ligne, self.btn_ajouter_tier, self.btn_modifier_tier, self.btn_supprimer_tier = _barre_actions("un tiers")
+        p.contenu.addLayout(ligne)
+        return p
+
+    def _panneau_mise_a_jour(self) -> Panneau:
+        p = Panneau()
+        p.contenu.addWidget(TitreSection("Mises à jour"))
+        ligne = QHBoxLayout()
+        self.label_version = etiquette("", "aide")
+        self.btn_mise_a_jour = bouton("Rechercher une mise à jour")
+        ligne.addWidget(self.label_version)
+        ligne.addStretch()
+        ligne.addWidget(self.btn_mise_a_jour)
         p.contenu.addLayout(ligne)
         return p
 

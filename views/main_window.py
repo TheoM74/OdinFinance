@@ -24,6 +24,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._creer_entete())
+        layout.addWidget(self._creer_bandeau_mise_a_jour())
 
         self.pages = QStackedWidget()
         self.page_synthese = PageSynthese()
@@ -77,6 +78,19 @@ class MainWindow(QMainWindow):
         ligne.addWidget(self.btn_theme)
         ligne.addWidget(self.btn_exporter)
         return entete
+
+    def _creer_bandeau_mise_a_jour(self) -> QWidget:
+        """Affiché seulement quand une nouvelle version existe. Sous l'en-tête, où il ne reste plus de place."""
+        self.bandeau_mise_a_jour = QWidget()
+        ligne = QHBoxLayout(self.bandeau_mise_a_jour)
+        ligne.setContentsMargins(28, 12, 16, 0)
+        self.label_mise_a_jour = QLabel()
+        self.btn_mise_a_jour = bouton("Mettre à jour", "primaire")
+        ligne.addWidget(self.label_mise_a_jour)
+        ligne.addStretch()
+        ligne.addWidget(self.btn_mise_a_jour)
+        self.bandeau_mise_a_jour.hide()
+        return self.bandeau_mise_a_jour
 
     def afficher_message(self, texte: str):
         self.message_etat.setText(texte)
