@@ -90,12 +90,13 @@ class TresoQueries:
     def assurer_exercices(self, aujourd_hui: date) -> list[Exercice]:
         """Crée les exercices manquants (un an chacun, à la suite des existants) pour couvrir toutes les opérations
         et la date du jour, puis renvoie la liste complète."""
-        premiere = self._lire("SELECT MIN(date_transaction) FROM transactions")[0][0]
-        plus_ancien = min(aujourd_hui, date.fromisoformat(premiere)) if premiere else aujourd_hui
+        bornes = self._lire("SELECT MIN(date_transaction), MAX(date_transaction) FROM transactions")[0]
+        dates = [aujourd_hui] + [date.fromisoformat(b) for b in bornes if b]
+        plus_ancien, plus_recent = min(dates), max(dates)
         exercices = self.get_exercices() or [Exercice.par_defaut(plus_ancien)]
         while exercices[0].debut > plus_ancien:
             exercices.insert(0, exercices[0].precedent())
-        while exercices[-1].fin < aujourd_hui:
+        while exercices[-1].fin < plus_recent:
             exercices.append(exercices[-1].suivant())
         with self.db.connexion() as conn:
             conn.executemany("INSERT OR IGNORE INTO exercices (debut, fin) VALUES (?, ?)",

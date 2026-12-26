@@ -18,7 +18,7 @@ class SyntheseController:
     def rafraichir(self, donnees):
         self.donnees = donnees
         d, v = donnees, self.vue
-        remplir_combo(v.filtre_periode, [(nom_mois(a, m).capitalize(), (a, m)) for a, m in d.exercice.mois()],
+        remplir_combo(v.filtre_periode, [(nom_mois(a, m).capitalize(), f"{a}-{m:02d}") for a, m in d.exercice.mois()],
                       "Tout l'exercice")
         remplir_combo(v.filtre_compte, [(c.nom, c.id) for c in d.comptes], "Tous les comptes")
         remplir_combo(v.filtre_categorie, options_categories(d.categories), "Toutes les catégories")
@@ -42,7 +42,7 @@ class SyntheseController:
         operations = [
             op for op in d.operations
             if ex.contient(op.date)
-            and (periode is None or (op.date.year, op.date.month) == periode)
+            and (periode is None or f"{op.date:%Y-%m}" == periode)
             and (compte_id is None or op.compte_id == compte_id)
             and (categorie_id is None or op.categorie_id == categorie_id or op.categorie_id in sous_categories)
             and (tier_id is None or op.tier_id == tier_id)

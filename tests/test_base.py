@@ -169,6 +169,13 @@ class TestExercices(BaseTemporaire):
         self.assertEqual([e.libelle for e in exercices], ["2024-2025", "2025-2026", "2026-2027"])
         self.assertEqual(exercices[-1], Exercice(date(2026, 4, 1), date(2027, 3, 31)))
 
+    def test_operation_future_couverte(self):
+        compte = self.q.get_tous_comptes()[0].id
+        ventes = next(c.id for c in self.q.get_toutes_categories() if c.nom == "Ventes")
+        self.q.enregistrer_operation(None, date(2027, 5, 2), "Acompte", 100, None, compte, ventes, None, None)
+        exercices = self.q.assurer_exercices(date(2026, 12, 17))
+        self.assertEqual([e.libelle for e in exercices], ["2026-2027", "2027-2028"])
+
     def test_chevauchement_refuse(self):
         self.q.assurer_exercices(date(2026, 12, 17))
         with self.assertRaisesRegex(ErreurMetier, "chevauchent"):

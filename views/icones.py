@@ -22,6 +22,8 @@ TRACES = {
     "dossier": '<path d="M3 6.5h6l2 2.5h10v10.5H3z"/>',
     "fermer": '<path d="M6 6l12 12M18 6L6 18"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "precedent": '<path d="M15 6l-6 6 6 6"/>',
+    "suivant": '<path d="M9 6l6 6-6 6"/>',
     "calendrier": '<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/>',
 }
 
@@ -88,6 +90,8 @@ def ecrire_images_qss(theme: Theme) -> dict[str, str]:
         ("image_chevron", "chevron", theme.couleurs["texte_doux"]),
         ("image_chevron_desactive", "chevron", theme.couleurs["texte_desactive"]),
         ("image_calendrier", "calendrier", theme.couleurs["texte_doux"]),
+        ("image_precedent", "precedent", theme.couleurs["texte"]),
+        ("image_suivant", "suivant", theme.couleurs["texte"]),
     ):
         chemin = os.path.join(dossier, f"{jeton}.svg")
         with open(chemin, "wb") as fichier:

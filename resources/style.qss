@@ -368,6 +368,11 @@ QMenu::item:selected {
     color: $texte;
 }
 
+/* La taille calculée par Qt coupe la dernière semaine et la colonne du dimanche */
+QCalendarWidget {
+    min-width: 320px;
+    min-height: 230px;
+}
 QCalendarWidget QWidget#qt_calendar_navigationbar {
     background-color: $surface;
 }
@@ -384,6 +389,12 @@ QCalendarWidget QToolButton:hover {
 QCalendarWidget QToolButton::menu-indicator {
     image: none;
 }
+QCalendarWidget QToolButton#qt_calendar_prevmonth {
+    qproperty-icon: url("$image_precedent");
+}
+QCalendarWidget QToolButton#qt_calendar_nextmonth {
+    qproperty-icon: url("$image_suivant");
+}
 QCalendarWidget QSpinBox {
     background-color: $champ;
     border: 1px solid $trait_fort;
@@ -394,6 +405,10 @@ QCalendarWidget QAbstractItemView:enabled {
     color: $texte;
     selection-background-color: $accent;
     selection-color: $sur_accent;
+}
+/* La grille du calendrier est un QTableView : sans ceci, la marge des tableaux tronque les jours en « … » */
+QCalendarWidget QTableView::item {
+    padding: 0px;
 }
 QCalendarWidget QAbstractItemView:disabled {
     color: $texte_desactive;
